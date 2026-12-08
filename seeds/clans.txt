@@ -1,1 +1,2 @@
-# One clan tag per line. Anything after the first space is a comment.
+# Optional extra clan tags to scan, one per line (anything after the tag is a comment).
+# The crawler also finds clans by itself (top clans of every country, DISCOVER_LOCATIONS=1) and from every ranked group it reads.

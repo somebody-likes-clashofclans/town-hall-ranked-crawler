@@ -25,7 +25,7 @@ seeds (players, clans) + top clans of every country (DISCOVER_LOCATIONS)
 
 | What | Where |
 | --- | --- |
-| Player seeds | `seeds/players.txt`, `npm run seed -- #TAG #TAG2`, the `extra_seeds` workflow input, or `SEED_PLAYERS="#A #B"` |
+| Player seeds (start with `#RUYJGJ9Q` L2, `#GG2RQ9UPY` L3, same as the legend crawler) | `seeds/players.txt`, `npm run seed -- #TAG #TAG2`, the `extra_seeds` workflow input, or `SEED_PLAYERS="#A #B"` |
 | Clan seeds | `seeds/clans.txt`, `npm run seed -- --clan #CLAN`, the `extra_clans` input, or `SEED_CLANS` |
 | Country top clans | automatic (`DISCOVER_LOCATIONS=1`, re-run every `CLAN_TTL_HOURS`). Works with no seeds at all |
 
@@ -44,7 +44,7 @@ npm test                      # whole pipeline against a mock API, no key needed
 
 ### GitHub Actions
 
-Add the repository secret **`COC_API_KEY`** (Settings > Secrets and variables > Actions; `COC_API_KEY_RANKED` is used first if set) and run **crawl-ranked-townhalls**. It also runs hourly. State and data live on the orphan branch `crawl-data` (one commit, force-pushed, so history never grows). Optional repo variables: `TARGET_THS`, `MAX_RPS`, `KEEP_WEEKS`, `COC_API_BASE`.
+Add the repository secret **`COC_API_KEY`** (Settings > Secrets and variables > Actions; `COC_API_KEY_RANKED` is used first if set) and run **crawl-ranked-townhalls**. The Discord bot starts it (`workflow_dispatch`, about every 45 minutes, 30 minute budget); the hourly cron is only a fallback for when the bot is offline, and a guard job skips a scheduled run while the bot started a run in the last 2.5 hours or one is still going. State and data live on the orphan branch `crawl-data` (one commit, force-pushed, so history never grows). Optional repo variables: `TARGET_THS`, `MAX_RPS`, `KEEP_WEEKS`, `COC_API_BASE`.
 
 ## Data layout (`data/`)
 

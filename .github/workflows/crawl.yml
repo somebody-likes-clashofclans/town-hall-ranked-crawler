@@ -1,5 +1,7 @@
 name: crawl-ranked-townhalls   # discovery + weekly logs for every town hall, state kept on the orphan branch `crawl-data`
 on:
+  # The Discord bot starts this one (workflow_dispatch, about every 45 min). The cron is only the fallback for when the bot is offline:
+  # the guard job skips a scheduled run while the bot started a run in the last 2.5 h or one is still going.
   schedule:
     - cron: '7 * * * *'
   workflow_dispatch:
@@ -21,8 +23,25 @@ on:
         default: '0'
 permissions:
   contents: write
+  actions: read
 jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: bash scripts/guard.sh crawl.yml 150
   crawl:
+    needs: guard
+    if: needs.guard.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     concurrency:

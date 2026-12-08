@@ -1,3 +1,4 @@
-# One player or clan tag per line. Anything after the first space is a comment.
-# Optional: the crawler also discovers clans by itself (top clans of every country, DISCOVER_LOCATIONS=1) and
-# follows every ranked group it finds, so seeds only speed up the start.
+# One player tag per line (with or without #; stray extra # are ignored). Add more any time.
+# Anything after the tag is a comment.
+#RUYJGJ9Q   legend 2
+#GG2RQ9UPY  legend 3
