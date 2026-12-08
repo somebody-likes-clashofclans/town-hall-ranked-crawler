@@ -1,0 +1,69 @@
+name: crawl-ranked-townhalls   # discovery + weekly logs for every town hall, state kept on the orphan branch `crawl-data`
+on:
+  schedule:
+    - cron: '7 * * * *'
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: 'Crawl time budget in minutes'
+        default: '30'
+      extra_seeds:
+        description: 'Extra player tags to seed (space or comma separated). Remembered in the saved state.'
+        default: ''
+      extra_clans:
+        description: 'Extra clan tags to seed (space or comma separated).'
+        default: ''
+      target_ths:
+        description: 'Town halls to crawl: ALL, 7-18, or a list like 12,13,14'
+        default: 'ALL'
+      crawl_previous:
+        description: 'Also read each profiled player''s previous-week group (1 = yes)'
+        default: '0'
+permissions:
+  contents: write
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: crawl-ranked-townhalls   # one run at a time: they all write the same state
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Check the CoC API key secret exists
+        env:
+          KEY: ${{ secrets.COC_API_KEY_RANKED || secrets.COC_API_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then echo "::error::Missing secret. Add COC_API_KEY (or COC_API_KEY_RANKED) under Settings > Secrets and variables > Actions. Create the key at developer.clashofclans.com with IP 45.79.218.79 (RoyaleAPI proxy)."; exit 1; fi
+      - name: Restore previous data (branch 'crawl-data')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/data-restore.sh
+      - name: Crawl
+        timeout-minutes: 45
+        env:
+          COC_API_KEY: ${{ secrets.COC_API_KEY }}
+          COC_API_KEY_RANKED: ${{ secrets.COC_API_KEY_RANKED }}
+          COC_API_BASE: ${{ vars.COC_API_BASE || 'https://cocproxy.royaleapi.dev/v1' }}
+          SEED_PLAYERS: ${{ github.event.inputs.extra_seeds }}
+          SEED_CLANS: ${{ github.event.inputs.extra_clans }}
+          TARGET_THS: ${{ github.event.inputs.target_ths || vars.TARGET_THS || 'ALL' }}
+          CRAWL_PREVIOUS: ${{ github.event.inputs.crawl_previous || '0' }}
+          MAX_MINUTES: ${{ github.event.inputs.minutes || '30' }}
+          MAX_RPS: ${{ vars.MAX_RPS || '20' }}
+          KEEP_WEEKS: ${{ vars.KEEP_WEEKS || '0' }}
+          DATA_DIR: data
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: node src/crawl.mjs
+      - name: Export CSV for the newest week
+        if: always()
+        env:
+          DATA_DIR: data
+        run: node src/export.mjs --season latest || true
+      - name: Publish (single-commit branch, history never grows)
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/data-publish.sh state weeks export

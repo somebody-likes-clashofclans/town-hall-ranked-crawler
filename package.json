@@ -1,0 +1,16 @@
+{
+  "name": "town-hall-ranked-crawler",
+  "version": "1.0.0",
+  "description": "Crawls Clash of Clans ranked league groups for every town hall level and keeps each player's weekly ranked log.",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "crawl": "node src/crawl.mjs",
+    "export": "node src/export.mjs",
+    "seed": "node src/seed.mjs",
+    "stats": "node src/status.mjs",
+    "loop": "node scripts/run-loop.mjs",
+    "test": "bash scripts/test-local.sh"
+  }
+}
