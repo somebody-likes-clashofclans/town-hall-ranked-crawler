@@ -103,3 +103,10 @@ League codes: `L1`/`L2`/`L3` for Legend I/II/III, otherwise the league name as a
 | `MAX_CALLS` | 0 | stop after N calls (test runs) |
 | `PLAYER_SHARDS` | 64 | number of player state files |
 | `DATA_DIR` | `data` | |
+
+## Live dashboard (GitHub Pages)
+
+`docs/index.html` is a static page (Settings > Pages > Deploy from branch `main`, folder `/docs`) that reads everything straight from this repo:
+
+* **live status**: `crawl.mjs` writes `progress.json` every 30 s (`PROGRESS_FILE`) and `scripts/publish-progress.mjs` force-pushes it to the single-file branch `crawl-progress` every minute while a crawl runs (and once more as `analyzing` / `idle`);
+* **published stats**: `src/site-stats.mjs` (`npm run site-stats`) turns `weeks/<season>/groups` into `stats/` on `crawl-data` (summary, per-town-hall scopes with top lists, league mix) after every crawl. `MIN_ATT` / `MIN_DEF` (default 5) and `TOP_N` (default 15) tune the lists.

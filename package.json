@@ -10,6 +10,7 @@
     "export": "node src/export.mjs",
     "seed": "node src/seed.mjs",
     "stats": "node src/status.mjs",
+    "site-stats": "node src/site-stats.mjs",
     "loop": "node scripts/run-loop.mjs",
     "test": "bash scripts/test-local.sh"
   }

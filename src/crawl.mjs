@@ -271,6 +271,42 @@ function buildQueues() {
   console.log(`queued: final ${n(Q.final)}, logs ${n(Q.log)}, profiles ${n(Q.profile)}, clans ${Q.clan.length}, locations ${Q.loc.length}, refresh ${n(Q.refresh)}`);
 }
 
+// ---------- live progress (read by the GitHub Pages dashboard, docs/index.html) ----------
+// With PROGRESS_FILE set, a small JSON snapshot is rewritten every 30 s; the workflow publishes it to the `crawl-progress` branch every minute.
+const PROGRESS_FILE = env.PROGRESS_FILE || '';
+const started = Date.now();
+const callSamples = [[started, 0]];
+const qn = m => [...m.values()].reduce((a, b) => a + b.length, 0);
+function writeProgress(state = 'crawling') {
+  if (!PROGRESS_FILE) return;
+  try {
+    const now = Date.now();
+    callSamples.push([now, apiStats.calls]);
+    while (callSamples.length > 3 && now - callSamples[0][0] > 90_000) callSamples.shift();
+    const [t0, k0] = callSamples[0];
+    const season = cur(), byLeague = {}, byTh = {};
+    let withLogs = 0;
+    for (const p of Object.values(S.players)) {
+      byLeague[p.l || 'unknown'] = (byLeague[p.l || 'unknown'] || 0) + 1;
+      const logged = !!p.lt?.[season]; if (logged) withLogs++;
+      if (p.th) { const o = (byTh[p.th] ||= { n: 0, g: 0, l: 0 }); o.n++; if (p.cg?.[1] === season) o.g++; if (logged) o.l++; }
+    }
+    const wk = Object.values(S.groups).filter(g => g.s === season);
+    writeJson(PROGRESS_FILE, {
+      schema: 1, state, runId: env.GITHUB_RUN_ID || null, trigger: env.GITHUB_EVENT_NAME || 'local',
+      startedAt: new Date(started).toISOString(), updatedAt: new Date(now).toISOString(),
+      budgetMin: MAX_MINUTES, elapsedSec: Math.round((now - started) / 1000), season,
+      calls: apiStats.calls, callsPerSec: now > t0 ? +((apiStats.calls - k0) / ((now - t0) / 1000)).toFixed(1) : 0,
+      errors: Object.values(apiStats.errors).reduce((n, x) => n + x, 0),
+      counts: { logs: c.log + c.logFinal + c.logRefresh, profiles: c.profile, clans: c.clan, fail: c.fail, newPlayers: c.newPlayers, newGroups: c.newGroups, newClans: c.newClans },
+      totals: { players: Object.keys(S.players).length, clans: Object.keys(S.clans).length, groups: Object.keys(S.groups).length,
+                weekGroups: wk.length, weekPlayersInGroups: wk.reduce((n, g) => n + g.m.length, 0), playersWithLogsThisWeek: withLogs },
+      playersByLeague: byLeague, byTh, byThRun: thRun,
+      remaining: { newLogs: qn(Q.log), finalLogs: qn(Q.final), profiles: qn(Q.profile), clans: Q.clan.length + Q.loc.length },
+    });
+  } catch (e) { console.warn('progress file not written:', e.message); }
+}
+
 function thTable() {
   const t = {};
   for (const p of Object.values(S.players)) {
@@ -299,6 +335,8 @@ async function main() {
   buildQueues();
 
   const timer = setInterval(() => save('autosave'), SAVE_EVERY_MS);
+  writeProgress('crawling');
+  const ticker = setInterval(() => writeProgress('crawling'), 30_000);
   let fatal = null, inflight = 0;
   const onSig = sig => { console.log(`${sig}: saving`); stopping = true; };
   process.on('SIGINT', () => onSig('SIGINT')); process.on('SIGTERM', () => onSig('SIGTERM'));
@@ -313,7 +351,7 @@ async function main() {
     }
   }
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));
-  clearInterval(timer);
+  clearInterval(timer); clearInterval(ticker);
 
   const finished = !stopping && !fatal && !next();
   if (FINALIZE && finalQueued && finalDone === finalQueued && c.fail === 0) { S.meta.finalSeason = prev(); console.log(`week ${prev()} finalized`); }
@@ -323,6 +361,7 @@ async function main() {
   const summary = { at: new Date().toISOString(), minutes: +((Date.now() - t0) / 60000).toFixed(1), season: cur(), finished, calls: apiStats.calls, errors: apiStats.errors,
     counters: c, thisRunByTownHall: thRun, townHalls: thTable() };
   writeJson(paths.lastRun, summary, true);
+  writeProgress(fatal ? 'failed' : 'analyzing');
   console.log(JSON.stringify({ ...summary, townHalls: undefined, thisRunByTownHall: undefined, errors: apiStats.errors }, null, 2));
   if (fatal) { console.error(fatal.message || fatal); process.exit(1); }
 }

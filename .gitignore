@@ -3,3 +3,4 @@ data/
 .pub/
 *.tmp
 .env
+progress.json

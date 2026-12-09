@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Town hall ranked crawler · live</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%A1%3C/text%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#f4f5fb;--card:#fff;--ink:#171a2b;--mute:#667;--line:#e3e5f0;--accent:#6c5ce7;--accent2:#e0a526;
+  --good:#1fa971;--warn:#d9822b;--bad:#d64550;--track:#e8eaf4;--shadow:0 1px 2px rgba(20,20,60,.06),0 8px 24px rgba(20,20,60,.05);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0f1020;--card:#181a30;--ink:#eef0ff;--mute:#9ba0c4;--line:#2a2d4a;--accent:#8f82ff;--accent2:#f0b83a;
+  --good:#38d39a;--warn:#f0a04b;--bad:#ff6b76;--track:#262947;--shadow:none;color-scheme:dark;
+}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(40px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.wrap{max-width:1100px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:space-between;margin-bottom:16px}
+h1{font-size:22px;margin:0;letter-spacing:-.01em}
+.sub{color:var(--mute);font-size:13px}
+.sub a{color:var(--accent);text-decoration:none}.sub a:hover{text-decoration:underline}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.09em;color:var(--mute);margin:28px 0 10px;font-weight:650}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow)}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}
+.kpi .v{font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.15;font-variant-numeric:tabular-nums}
+.kpi .l{color:var(--mute);font-size:12.5px;margin-top:2px}
+.kpi .s{color:var(--mute);font-size:12px;margin-top:4px}
+.status{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between}
+.pill{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:17px}
+.dot{width:11px;height:11px;border-radius:50%;background:var(--mute);flex:none}
+.live .dot{background:var(--good);box-shadow:0 0 0 0 rgba(31,169,113,.6);animation:pulse 1.6s infinite}
+.work .dot{background:var(--accent2);animation:pulse2 1.6s infinite}
+.rest .dot{background:var(--accent)}
+.stale .dot{background:var(--warn)}.bad .dot{background:var(--bad)}
+@keyframes pulse{70%{box-shadow:0 0 0 10px rgba(31,169,113,0)}100%{box-shadow:0 0 0 0 rgba(31,169,113,0)}}
+@keyframes pulse2{70%{box-shadow:0 0 0 10px rgba(240,184,58,0)}100%{box-shadow:0 0 0 0 rgba(240,184,58,0)}}
+@media (prefers-reduced-motion:reduce){.dot{animation:none!important}}
+.big{font-variant-numeric:tabular-nums;font-size:30px;font-weight:700;letter-spacing:-.02em}
+.bar{height:12px;border-radius:99px;background:var(--track);overflow:hidden}
+.bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:99px;transition:width .6s ease}
+.bar.thin{height:8px}
+.bar.stack{display:flex}.bar.stack>i{border-radius:0;transition:width .6s ease}
+.row{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--mute);margin-top:6px;flex-wrap:wrap}
+.row b{color:var(--ink);font-variant-numeric:tabular-nums}
+.two{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+table{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mute);font-weight:600;font-size:12px}
+tr:last-child td{border-bottom:0}
+td.hl{font-weight:700;color:var(--accent)}
+.cp{font:inherit;font-size:12px;border:1px solid var(--line);background:transparent;color:var(--ink);padding:2px 9px;border-radius:99px;cursor:pointer}
+.cp:hover{border-color:var(--accent);color:var(--accent)}.cp:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+td.name{max-width:210px;overflow:hidden;text-overflow:ellipsis;text-align:left}
+td.army{max-width:260px;overflow:hidden;text-overflow:ellipsis;text-align:left;color:var(--mute)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.tabs button{font:inherit;font-size:13px;border:1px solid var(--line);background:transparent;color:var(--ink);padding:5px 12px;border-radius:99px;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mini{display:flex;align-items:center;gap:8px}.mini .bar{flex:1}.mini span{min-width:44px;text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;padding:1px 9px;border-radius:99px;font-size:12px;border:1px solid var(--line);color:var(--mute);text-transform:none;letter-spacing:0;font-weight:500;margin-left:6px}
+.ok{color:var(--good)}.err{color:var(--bad)}.muted{color:var(--mute)}
+svg.spark{width:100%;height:54px;display:block}
+.empty{color:var(--mute);font-size:13.5px;padding:6px 0}
+footer{margin-top:30px;color:var(--mute);font-size:12.5px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>📡 Town hall ranked crawler</h1>
+    <div class="sub" id="week">Loading…</div>
+  </div>
+  <div class="sub"><span id="clock"></span> · <a href="https://github.com/somebody-likes-clashofclans/town-hall-ranked-crawler/actions/workflows/crawl.yml">Actions</a> · <a href="https://github.com/somebody-likes-clashofclans/town-hall-ranked-crawler">Repo</a></div>
+</header>
+
+<div class="card" id="statusCard">
+  <div class="status">
+    <div>
+      <div class="pill" id="pill"><span class="dot"></span><span id="pillText">Connecting…</span></div>
+      <div class="sub" id="pillSub" style="margin-top:4px"></div>
+    </div>
+    <div style="text-align:right"><div class="big" id="bigTime">–</div><div class="sub" id="bigLabel"></div></div>
+  </div>
+  <div class="bar" id="runBar" style="margin-top:14px"><i style="width:0%"></i></div>
+</div>
+
+<h2>Live counters</h2>
+<div class="grid" id="live"></div>
+
+<div class="two" style="margin-top:12px">
+  <div class="card">
+    <div class="sub" style="margin-bottom:8px">This week's coverage — players whose ranked log has been read</div>
+    <div class="bar"><i id="covBar" style="width:0%"></i></div>
+    <div class="row"><span><b id="covN">–</b> of <b id="covOf">–</b> players in known groups</span><b id="covPct">–</b></div>
+    <div class="sub" style="margin:14px 0 8px">Players known by league</div>
+    <div class="bar stack" id="leagueBar"></div>
+    <div class="row" id="leagueRow"></div>
+  </div>
+  <div class="card">
+    <div class="sub">API calls per second <span class="muted">(since you opened this page)</span></div>
+    <svg class="spark" id="spark" viewBox="0 0 300 54" preserveAspectRatio="none" role="img" aria-label="API calls per second over time"></svg>
+    <div class="row"><span>now <b id="cps">–</b>/s</span><span>peak <b id="cpsMax">–</b>/s</span><span>run total <b id="callsTot">–</b> calls</span></div>
+  </div>
+</div>
+
+<h2>Coverage by town hall <span class="tag">this week</span></h2>
+<div class="card"><div class="scroll"><table id="thCov"></table></div></div>
+
+<h2>Published stats <span class="tag" id="statsAge">–</span></h2>
+<div class="tabs" id="scopeTabs" aria-label="Town hall"></div>
+<div class="grid" id="kpis"></div>
+<div class="two" style="margin-top:12px">
+  <div class="card"><div class="sub" style="margin-bottom:6px">By town hall</div><div class="scroll"><table id="thTbl"></table></div></div>
+  <div class="card"><div class="sub" style="margin-bottom:8px">Attack results (all attacks) <span id="scopeName"></span></div><div id="starDist"></div></div>
+</div>
+<div class="card" style="margin-top:12px"><div class="sub" style="margin-bottom:8px">League mix <span id="scopeName2"></span></div><div id="thMix"></div></div>
+
+<h2>Leaderboards</h2>
+<div class="card">
+  <div class="tabs" id="tabs"></div>
+  <div class="scroll"><table id="topTbl"></table></div>
+</div>
+
+<h2>Recent workflow runs</h2>
+<div class="card"><div class="scroll"><table id="runsTbl"></table></div><div class="empty" id="runsNote"></div></div>
+
+<footer>Reads the crawler's published data directly from GitHub. Live counters refresh every 20 s while a crawl runs; published stats refresh after each analysis.</footer>
+</div>
+
+<script>
+(() => {
+'use strict';
+const REPO = 'somebody-likes-clashofclans/town-hall-ranked-crawler';
+const RAW = 'https://raw.githubusercontent.com/' + REPO;
+const SLOT_MIN = 45;                           // the bot starts a crawl about 45 min after the previous one began (only when none is running)
+// league codes from the crawler: L1/L2/L3 = Legend I/II/III, otherwise the league name as a slug ('electro-33', 'dragon-28')
+const capW = s => s.replace(/\b\w/g, c => c.toUpperCase());
+const leagueLabel = c => !c ? '–' : c === 'L1' ? 'Legend I' : c === 'L2' ? 'Legend II' : c === 'L3' ? 'Legend III' : /^(.*)-(\d+)$/.test(c) ? c.replace(/^(.*)-(\d+)$/, (_, n, k) => capW(n.replace(/-/g, ' ')) + ' ' + k) : capW(c.replace(/-/g, ' '));
+const leagueOrder = c => ({ L1: 103, L2: 102, L3: 101 })[c] || +((/(\d+)$/.exec(c || '') || [])[1]) || 0;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => n == null || isNaN(n) ? '–' : Number(n).toLocaleString('en-US');
+const fix = (n, d = 1) => n == null || isNaN(n) ? '–' : Number(n).toFixed(d);
+const pc = (a, b, d = 1) => b ? (100 * a / b).toFixed(d) + '%' : '–';
+const utc = (ms, o = {}) => new Date(ms).toLocaleString('en-US', { timeZone: 'UTC', hour12: false, ...o });
+const hm = ms => utc(ms, { hour: '2-digit', minute: '2-digit' }) + ' UTC';
+const dur = sec => { sec = Math.max(0, Math.round(sec)); const m = Math.floor(sec / 60), s = sec % 60; return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + ':' + String(s).padStart(2, '0'); };
+const ago = ms => { const s = (Date.now() - ms) / 1000; return s < 90 ? Math.round(s) + ' s ago' : s < 5400 ? Math.round(s / 60) + ' min ago' : (s / 3600).toFixed(1) + ' h ago'; };
+const getJson = async (url, bust) => { const r = await fetch(url + (bust ? '?t=' + Date.now() : ''), { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.json(); };
+
+let P = null, P_AT = 0;                       // latest progress snapshot + when we fetched it
+const hist = [];                              // calls/s samples for the sparkline
+let statsKey = '', RUNS = null, GEN = 0;
+
+/* ---------------- live status ---------------- */
+function nextRunMs() { const now = Date.now(), last = P ? Date.parse(P.startedAt) : NaN; return isNaN(last) ? now + SLOT_MIN * 60000 : Math.max(now, last + SLOT_MIN * 60000); }
+function setStatus(cls, text, sub, big, bigLabel, frac) {
+  $('statusCard').className = 'card ' + cls;
+  $('pillText').textContent = text; $('pillSub').textContent = sub || '';
+  $('bigTime').textContent = big; $('bigLabel').textContent = bigLabel || '';
+  const bar = $('runBar'); bar.style.display = frac == null ? 'none' : ''; bar.firstElementChild.style.width = Math.min(100, Math.max(0, (frac || 0) * 100)) + '%';
+}
+function renderStatus() {
+  const now = Date.now();
+  if (!P) { setStatus('stale', 'No live data yet', 'The dashboard fills in during the next crawl (the bot tries to start one every ' + SLOT_MIN + ' minutes).', dur((nextRunMs() - now) / 1000), 'until the next start attempt', null); return; }
+  const upd = Date.parse(P.updatedAt) || P_AT, age = (now - upd) / 1000;
+  const runMin = (P.budgetMin || 30);
+  if (P.state === 'crawling') {
+    if (age > 600) { setStatus('stale', 'Not running', 'Last update ' + ago(upd) + '. The bot starts a new crawl about 45 minutes after the last start.', dur((nextRunMs() - now) / 1000), 'until the next start attempt', null); return; }
+    const elapsed = P.elapsedSec + Math.max(0, (now - upd) / 1000), left = runMin * 60 - elapsed;
+    const stale = age > 150;
+    setStatus(stale ? 'stale' : 'live', stale ? 'Crawling — waiting for an update' : 'Crawling now',
+      (P.trigger === 'schedule' ? 'Started by the hourly cron' : P.trigger === 'workflow_dispatch' ? 'Started by the bot' : 'Run ' + (P.runId || '')) + ' · began ' + hm(Date.parse(P.startedAt)) + ' · last update ' + ago(upd),
+      left > 0 ? dur(left) : 'wrapping up', left > 0 ? 'of the ' + runMin + ' min crawl left' : 'finishing in-flight calls', elapsed / (runMin * 60));
+  } else if (P.state === 'analyzing') {
+    setStatus('work', 'Analyzing & publishing stats', 'The crawl is done; the numbers below update in a minute or two.', dur((now - upd) / 1000), 'since the crawl ended', null);
+  } else if (P.state === 'failed') {
+    setStatus('bad', 'Last crawl failed', 'See the Actions page for the log. ' + ago(upd), dur((nextRunMs() - now) / 1000), 'until the next start attempt', null);
+  } else {
+    const fin = Date.parse(P.finishedAt || P.updatedAt) || upd;
+    setStatus('rest', 'Resting between runs', 'Last crawl finished ' + hm(fin) + ' (' + ago(fin) + ')', dur((nextRunMs() - now) / 1000), 'until the next start attempt (' + hm(nextRunMs()) + ')', null);
+  }
+}
+function kpi(v, l, s) { return '<div class="card kpi"><div class="v">' + v + '</div><div class="l">' + l + '</div>' + (s ? '<div class="s">' + s + '</div>' : '') + '</div>'; }
+function renderLive() {
+  if (!P) { $('live').innerHTML = '<div class="card empty" style="grid-column:1/-1">Waiting for the first live snapshot…</div>'; return; }
+  const c = P.counts || {}, t = P.totals || {}, r = P.remaining || {};
+  const running = P.state === 'crawling';
+  $('live').innerHTML = [
+    kpi(fmt(t.players), 'players known', '+' + fmt(c.newPlayers) + ' ' + (running ? 'this run' : 'last run')),
+    kpi(fmt(t.playersWithLogsThisWeek), 'players with this week\'s log', pc(t.playersWithLogsThisWeek, t.weekPlayersInGroups) + ' of known groups'),
+    kpi(fmt(c.logs), 'logs read ' + (running ? 'this run' : 'last run'), fmt(c.profiles) + ' profiles read'),
+    kpi(fmt(t.groups), 'ranked groups', '+' + fmt(c.newGroups) + ' new · ' + fmt(t.weekGroups) + ' this week'),
+    kpi(fmt(t.clans), 'clans known', fmt(c.clans) + ' scanned ' + (running ? 'this run' : 'last run')),
+    kpi(fmt(P.calls), 'API calls', fix(P.callsPerSec, 1) + ' /s · ' + fmt(P.errors) + ' errors'),
+    kpi(fmt((r.newLogs || 0) + (r.finalLogs || 0)), 'logs still queued', fmt(r.profiles) + ' profiles · ' + fmt(r.clans) + ' clans queued')
+  ].join('');
+  const cov = t.weekPlayersInGroups ? t.playersWithLogsThisWeek / t.weekPlayersInGroups : 0;
+  $('covBar').style.width = (cov * 100).toFixed(1) + '%';
+  $('covN').textContent = fmt(t.playersWithLogsThisWeek); $('covOf').textContent = fmt(t.weekPlayersInGroups); $('covPct').textContent = pc(t.playersWithLogsThisWeek, t.weekPlayersInGroups);
+  const L = P.playersByLeague || {}, tot = Object.values(L).reduce((a, b) => a + b, 0) || 1;
+  L.other = (L.other || 0) + (L.unknown || 0) + (L.unranked || 0);
+  const lgFixed = { L1: 'var(--good)', L2: 'var(--accent)', L3: 'var(--accent2)' };
+  const parts = Object.keys(L).filter(k => !['other', 'unknown', 'unranked'].includes(k)).sort((a, b) => leagueOrder(b) - leagueOrder(a))
+    .map((k, i) => [k, leagueLabel(k), lgFixed[k] || 'hsl(' + ((i * 53 + 20) % 360) + ' 60% 55%)']).concat([['other', 'other / unranked', 'var(--mute)']]).filter(x => L[x[0]]);
+  $('leagueBar').innerHTML = parts.map(x => '<i style="width:' + (100 * L[x[0]] / tot).toFixed(2) + '%;background:' + x[2] + '" title="' + x[1] + '"></i>').join('');
+  $('leagueRow').innerHTML = parts.map(x => '<span><span style="color:' + x[2] + '">●</span> ' + x[1] + ' <b>' + fmt(L[x[0]]) + '</b></span>').join('');
+  $('cps').textContent = fix(P.callsPerSec, 1); $('callsTot').textContent = fmt(P.calls);
+  const B = P.byTh || {}, ths = Object.keys(B).map(Number).sort((a, b) => b - a), run = P.byThRun || {};
+  $('thCov').innerHTML = '<tr><th>Town hall</th><th>Players known</th><th>In a group</th><th>Log read</th><th>Coverage</th><th>Calls this run</th></tr>' + ths.map(th => { const o = B[th], r = run[th] || {}; return '<tr><td>TH ' + th + '</td><td>' + fmt(o.n) + '</td><td>' + fmt(o.g) + '</td><td>' + fmt(o.l) + '</td><td>' + pc(o.l, o.g) + '</td><td>' + fmt((r.profile || 0) + (r.log || 0)) + '</td></tr>'; }).join('');
+}
+function renderSpark() {
+  const svg = $('spark'); if (hist.length < 2) { svg.innerHTML = '<text x="6" y="30" fill="currentColor" opacity=".5" font-size="11">collecting samples…</text>'; return; }
+  const max = Math.max(1, ...hist.map(h => h.v)); $('cpsMax').textContent = fix(max, 1);
+  const pts = hist.map((h, i) => (i / (hist.length - 1) * 300).toFixed(1) + ',' + (50 - h.v / max * 44).toFixed(1)).join(' ');
+  svg.innerHTML = '<polyline points="0,50 ' + pts + ' 300,50" fill="var(--accent)" opacity=".15"/><polyline points="' + pts + '" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/>';
+}
+async function pollProgress() {
+  try {
+    const p = await getJson(RAW + '/crawl-progress/progress.json', true);
+    const fresh = !P || p.updatedAt !== P.updatedAt || p.state !== P.state;
+    P = p; P_AT = Date.now();
+    if (fresh && p.state === 'crawling') { hist.push({ v: p.callsPerSec || 0 }); if (hist.length > 80) hist.shift(); }
+    renderLive(); renderSpark();
+  } catch (e) { if (!P) renderLive(); }
+  renderStatus();
+}
+
+/* ---------------- published stats ---------------- */
+function bars(rows) {
+  return rows.map(r => '<div class="mini" style="margin:6px 0"><span style="min-width:70px;text-align:left">' + esc(r[0]) + '</span><div class="bar thin"><i style="width:' + Math.min(100, r[1]).toFixed(1) + '%;background:' + (r[3] || 'var(--accent)') + '"></i></div><span>' + esc(r[2]) + '</span></div>').join('');
+}
+let scope = 'all', SUM = null, META = null, CURR = null, SC = {};
+const scopeLabel = k => k === 'all' ? 'All town halls' : 'TH ' + k.slice(2);
+const scopeKeys = () => ['all'].concat(Object.keys(SUM.scopes).filter(k => /^th\d+$/.test(k)).sort((a, b) => +b.slice(2) - +a.slice(2)));
+function renderStats() {
+  const sum = SUM, meta = META, cur = CURR, A = sum.scopes[scope] || sum.scopes.all, rt = A.rates;
+  $('week').textContent = 'Ranked week of ' + utc(cur.season * 1000, { month: 'short', day: 'numeric' }) + ' · ends ' + utc((cur.season + 604800) * 1000, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' UTC' + (meta.final ? ' · final' : '');
+  GEN = Date.parse(sum.generatedAt); $('statsAge').textContent = 'analyzed ' + ago(GEN);
+  $('scopeTabs').innerHTML = scopeKeys().map(k => '<button type="button" data-s="' + k + '" aria-pressed="' + (k === scope) + '">' + (k === 'all' ? 'All' : 'TH ' + k.slice(2)) + '</button>').join('');
+  $('kpis').innerHTML = [
+    kpi(fmt(A.tracked), 'players tracked', fmt(A.active) + ' attacked this week'),
+    kpi(fmt(A.att), 'attacks recorded', scope === 'all' ? fmt(meta.groups) + ' groups' : scopeLabel(scope)),
+    kpi(fix(rt.avg3, 1) + '%', '3★ rate', fix(rt.avgStars, 2) + ' stars per attack'),
+    kpi(fix(rt.avgDestruction, 1) + '%', 'average destruction', ''),
+    kpi(fix(rt.def3, 1) + '%', '3★ conceded', fix(rt.def0, 1) + '% defenses with 0★')
+  ].join('');
+  $('thTbl').innerHTML = '<tr><th>Town hall</th><th>Players</th><th>Attacks</th><th>3★</th><th>Stars</th><th>Destr.</th></tr>' + scopeKeys().map(k => { const s = sum.scopes[k], r = s.rates;
+    return '<tr><td' + (k === scope ? ' class="hl"' : '') + '>' + (k === 'all' ? 'All' : 'TH ' + k.slice(2)) + '</td><td>' + fmt(s.tracked) + '</td><td>' + fmt(s.att) + '</td><td>' + fix(r.avg3, 1) + '%</td><td>' + fix(r.avgStars, 2) + '</td><td>' + fix(r.avgDestruction, 1) + '%</td></tr>'; }).join('');
+  const tot = A.astars.reduce((a, b) => a + b, 0) || 1, col = ['var(--bad)', 'var(--warn)', 'var(--accent2)', 'var(--good)'];
+  $('starDist').innerHTML = bars([3, 2, 1, 0].map(i => [i + '★', 100 * A.astars[i] / tot, pc(A.astars[i], tot), col[i]]));
+  $('scopeName').innerHTML = $('scopeName2').innerHTML = '<span class="tag">' + esc(scopeLabel(scope)) + '</span>';
+}
+async function loadScope() {
+  const key = scope; let d = SC[key];
+  if (!d) {
+    try { d = SC[key] = await getJson(RAW + '/crawl-data/stats/' + CURR.season + '/scopes/' + key + '.json', true); }
+    catch (e) { if (key !== scope) return; window.__tops = {}; drawTops(); $('thMix').innerHTML = '<div class="empty">No data for ' + esc(scopeLabel(key)) + ' yet</div>'; return; }
+  }
+  if (key !== scope) return;
+  window.__tops = d.tops; drawTops();
+  $('thMix').innerHTML = d.lgMix.length ? '<div class="scroll"><table><tr><th>League</th><th>Players</th><th>Share</th><th>3★ rate</th><th>Avg stars</th></tr>' +
+    d.lgMix.map(t => '<tr><td>' + esc(leagueLabel(t.lg)) + '</td><td>' + fmt(t.n) + '</td><td>' + fix(t.share, 1) + '%</td><td>' + pc(t.s3, t.la) + '</td><td>' + (t.la ? (t.st / t.la).toFixed(2) : '–') + '</td></tr>').join('') + '</table></div>' : '<div class="empty">No data</div>';
+}
+$('scopeTabs').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (b && SUM) { scope = b.dataset.s; renderStats(); loadScope(); } });
+const TABS = [['attack', 'Best 3★ rate'], ['most3', 'Most 3★'], ['stars', 'Avg stars'], ['defense', 'Best defense'], ['zero', 'Most 0★ defenses'], ['offtr', 'Most offense trophies'], ['deftr', 'Most defense trophies'], ['trophies', 'Trophies']];
+let tab = 'attack';
+function drawTops() {
+  $('tabs').innerHTML = TABS.map(t => '<button type="button" data-k="' + t[0] + '" aria-pressed="' + (t[0] === tab) + '">' + t[1] + '</button>').join('');
+  const L = (window.__tops && window.__tops[tab]) || [];
+  $('topTbl').innerHTML = '<tr><th>#</th><th style="text-align:left">Player</th><th style="text-align:left">Clan</th><th>TH</th><th>Lg</th><th>Attacks</th><th>3★</th><th>Def. 0★</th><th>Off. +</th><th>Def. +</th><th>Trophies</th><th></th></tr>' +
+    L.map((p, i) => '<tr><td>' + (i + 1) + '</td><td class="name" dir="auto" title="' + esc(p.tag) + '">' + esc(p.name) + '</td><td class="name" dir="auto">' + esc(p.clan || '') + '</td><td>' + (p.th || '–') + '</td><td>' + esc(leagueLabel(p.lg)) + '</td><td>' + fmt(p.la) + '</td><td>' + fmt(p.s3) + '</td><td>' + fmt(p.dz) + '</td><td class="' + (tab === 'offtr' ? 'hl' : '') + '">' + fmt(p.ot) + '</td><td class="' + (tab === 'deftr' ? 'hl' : '') + '">' + fmt(p.dt) + '</td><td>' + fmt(p.tr) + '</td><td><button type="button" class="cp" data-tag="' + esc(p.tag) + '" title="Copy the command, then paste it in Discord">/legendsday</button></td></tr>').join('');
+}
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) { tab = b.dataset.k; drawTops(); } });
+$('topTbl').addEventListener('click', async e => {
+  const b = e.target.closest('button.cp'); if (!b) return;
+  const txt = '/legendsday player:' + b.dataset.tag;
+  try { await navigator.clipboard.writeText(txt); b.textContent = 'Copied ✓'; } catch (_) { window.prompt('Copy this command:', txt); }
+  setTimeout(() => { b.textContent = '/legendsday'; }, 1600);
+});
+async function pollStats() {
+  try {
+    const cur = await getJson(RAW + '/crawl-data/stats/current.json', true);
+    const key = cur.season + '|' + cur.generatedAt;
+    if (key === statsKey) return;
+    const base = RAW + '/crawl-data/stats/' + cur.season;
+    const [sum, meta] = await Promise.all(['summary', 'meta'].map(f => getJson(base + '/' + f + '.json', true)));
+    SUM = sum; META = meta; CURR = cur; SC = {}; statsKey = key;
+    if (!sum.scopes[scope]) scope = 'all';
+    renderStats(); loadScope();
+  } catch (e) { if (!statsKey) $('kpis').innerHTML = '<div class="card empty" style="grid-column:1/-1">Published stats are not available yet — they appear after the first crawl has been analyzed.</div>'; }
+}
+
+/* ---------------- workflow runs (GitHub API, optional) ---------------- */
+async function pollRuns() {
+  try {
+    const d = await getJson('https://api.github.com/repos/' + REPO + '/actions/workflows/crawl.yml/runs?per_page=6');
+    RUNS = d.workflow_runs || [];
+    $('runsTbl').innerHTML = '<tr><th>Started (UTC)</th><th>Trigger</th><th>Status</th><th>Length</th></tr>' + RUNS.map(r => {
+      const ok = r.conclusion === 'success', bad = r.conclusion === 'failure', t0 = Date.parse(r.run_started_at || r.created_at);
+      const len = r.status === 'completed' ? dur((Date.parse(r.updated_at) - t0) / 1000) : 'running';
+      const st = r.status !== 'completed' ? r.status.replace('_', ' ') : (r.conclusion || 'done');
+      return '<tr><td><a style="color:inherit" href="' + esc(r.html_url) + '">' + utc(t0, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '</a></td><td>' + esc(r.event === 'schedule' ? 'cron' : r.event === 'workflow_dispatch' ? 'bot / manual' : r.event) + '</td><td class="' + (ok ? 'ok' : bad ? 'err' : '') + '">' + esc(st) + '</td><td>' + len + '</td></tr>';
+    }).join('');
+    $('runsNote').textContent = RUNS.length ? '' : 'No runs yet.';
+  } catch (e) { if (!RUNS) { $('runsTbl').innerHTML = ''; $('runsNote').textContent = 'Run history is unavailable right now (GitHub rate limit) — see the Actions link above.'; } }
+}
+
+/* ---------------- boot ---------------- */
+setInterval(() => { $('clock').textContent = utc(Date.now(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' UTC'; renderStatus(); if (GEN) $('statsAge').textContent = 'analyzed ' + ago(GEN); }, 1000);
+pollProgress(); pollStats(); pollRuns();
+setInterval(pollProgress, 20000);
+setInterval(pollStats, 60000);
+setInterval(pollRuns, 150000);
+})();
+</script>
+</body>
+</html>

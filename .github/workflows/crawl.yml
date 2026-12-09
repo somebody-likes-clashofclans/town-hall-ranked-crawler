@@ -75,14 +75,42 @@ jobs:
           KEEP_WEEKS: ${{ vars.KEEP_WEEKS || '0' }}
           DATA_DIR: data
           NODE_OPTIONS: --max-old-space-size=4096
-        run: node src/crawl.mjs
+          PROGRESS_FILE: progress.json       # live snapshot, written every 30 s (docs/index.html shows it)
+          GITHUB_TOKEN: ${{ github.token }}  # only used to push progress.json to the crawl-progress branch
+        run: |
+          node src/crawl.mjs & crawl=$!
+          ( while kill -0 $crawl 2>/dev/null; do
+              for _ in $(seq 12); do sleep 5; kill -0 $crawl 2>/dev/null || exit 0; done
+              node scripts/publish-progress.mjs || true
+            done ) & loop=$!
+          rc=0; wait $crawl || rc=$?
+          wait $loop || true
+          exit $rc
+      - name: Dashboard - crawl finished, analyzing
+        if: always()
+        continue-on-error: true
+        env: { PROGRESS_FILE: progress.json, GITHUB_TOKEN: '${{ github.token }}' }
+        run: node scripts/publish-progress.mjs analyzing
       - name: Export CSV for the newest week
         if: always()
         env:
           DATA_DIR: data
         run: node src/export.mjs --season latest || true
+      - name: Dashboard numbers (stats for docs/index.html)
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          DATA_DIR: data
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: node src/site-stats.mjs
       - name: Publish (single-commit branch, history never grows)
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash scripts/data-publish.sh state weeks export
+        run: bash scripts/data-publish.sh state weeks export stats
+      - name: Dashboard - resting until the next run
+        if: always()
+        continue-on-error: true
+        env: { PROGRESS_FILE: progress.json, GITHUB_TOKEN: '${{ github.token }}' }
+        run: node scripts/publish-progress.mjs idle
