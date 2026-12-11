@@ -1,0 +1,155 @@
+{
+  "at": "2026-12-11T07:01:41.458Z",
+  "minutes": 30.4,
+  "season": 1796619600,
+  "finished": false,
+  "calls": 5885,
+  "errors": {
+    "players:503": 188,
+    "leaguegroup:503": 756,
+    "clans:503": 2995,
+    "clans:520": 5,
+    "clans:525": 7,
+    "clans:500": 1933
+  },
+  "counters": {
+    "profile": 45,
+    "clan": 1235,
+    "log": 1,
+    "logRefresh": 0,
+    "logFinal": 0,
+    "fail": 1469,
+    "gone": 0,
+    "skipped": 0,
+    "newPlayers": 0,
+    "newClans": 0,
+    "newGroups": 0,
+    "thFetched": 0,
+    "logMismatch": 0,
+    "noGroup": 0,
+    "locClans": 0,
+    "leagueNames": {}
+  },
+  "thisRunByTownHall": {
+    "0": {
+      "profile": 0,
+      "log": 1
+    }
+  },
+  "townHalls": {
+    "1": {
+      "players": 2,
+      "thisWeekGroup": 0,
+      "thisWeekLogged": 0,
+      "weeksLogged": 0
+    },
+    "2": {
+      "players": 3,
+      "thisWeekGroup": 0,
+      "thisWeekLogged": 0,
+      "weeksLogged": 0
+    },
+    "3": {
+      "players": 14,
+      "thisWeekGroup": 0,
+      "thisWeekLogged": 0,
+      "weeksLogged": 0
+    },
+    "4": {
+      "players": 7,
+      "thisWeekGroup": 0,
+      "thisWeekLogged": 0,
+      "weeksLogged": 0
+    },
+    "5": {
+      "players": 3,
+      "thisWeekGroup": 0,
+      "thisWeekLogged": 0,
+      "weeksLogged": 0
+    },
+    "6": {
+      "players": 42,
+      "thisWeekGroup": 0,
+      "thisWeekLogged": 0,
+      "weeksLogged": 0
+    },
+    "7": {
+      "players": 614,
+      "thisWeekGroup": 588,
+      "thisWeekLogged": 588,
+      "weeksLogged": 588
+    },
+    "8": {
+      "players": 840,
+      "thisWeekGroup": 789,
+      "thisWeekLogged": 789,
+      "weeksLogged": 789
+    },
+    "9": {
+      "players": 1915,
+      "thisWeekGroup": 1847,
+      "thisWeekLogged": 1847,
+      "weeksLogged": 1847
+    },
+    "10": {
+      "players": 3179,
+      "thisWeekGroup": 3105,
+      "thisWeekLogged": 3105,
+      "weeksLogged": 3105
+    },
+    "11": {
+      "players": 5695,
+      "thisWeekGroup": 5521,
+      "thisWeekLogged": 5521,
+      "weeksLogged": 5521
+    },
+    "12": {
+      "players": 7820,
+      "thisWeekGroup": 7574,
+      "thisWeekLogged": 7574,
+      "weeksLogged": 7574
+    },
+    "13": {
+      "players": 14942,
+      "thisWeekGroup": 14522,
+      "thisWeekLogged": 14522,
+      "weeksLogged": 14522
+    },
+    "14": {
+      "players": 22173,
+      "thisWeekGroup": 21671,
+      "thisWeekLogged": 21671,
+      "weeksLogged": 21671
+    },
+    "15": {
+      "players": 41386,
+      "thisWeekGroup": 40768,
+      "thisWeekLogged": 40768,
+      "weeksLogged": 40768
+    },
+    "16": {
+      "players": 56088,
+      "thisWeekGroup": 55305,
+      "thisWeekLogged": 55305,
+      "weeksLogged": 55305
+    },
+    "17": {
+      "players": 79548,
+      "thisWeekGroup": 78676,
+      "thisWeekLogged": 78676,
+      "weeksLogged": 78676
+    },
+    "18": {
+      "players": 137512,
+      "thisWeekGroup": 135900,
+      "thisWeekLogged": 135900,
+      "weeksLogged": 135900
+    },
+    "19": {
+      "players": 334796,
+      "thisWeekGroup": 332825,
+      "thisWeekLogged": 332825,
+      "weeksLogged": 332825
+    }
+  }
+}
