@@ -33,6 +33,18 @@ export class Store {
     return f;
   }
 
+  // The group file when it already exists (in memory or on disk); never creates one. Used to back-fill a town hall that was learned later.
+  groupFileIfExists(season, group) {
+    const key = `${season}|${group}`;
+    let f = this.groupFiles.get(key);
+    if (!f) {
+      f = readGz(paths.groupFile(season, group), null);
+      if (!f) return null;
+      this.groupFiles.set(key, f);
+    }
+    return f;
+  }
+
   save() {
     writePlayers(this.players);
     writeGz(paths.clans, this.clans);

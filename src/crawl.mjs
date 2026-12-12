@@ -1,13 +1,20 @@
 // Town-hall ranked crawler.
 //
 //   seeds (players, clans, optional per-country top clans)
-//     -> /players/<tag>                         town hall, league, currentLeagueGroupTag / currentLeagueSeasonId
-//          -> /leaguegroup/<group>/<season>?playerTag=<tag>   the group's members + THIS player's attack/defense log
-//               ├─ queue the other members of the same group (no profile needed: the group is already known)
-//               └─ note every member's clan
-//     -> /clans/<tag>/members                   new players of every town hall -> their groups -> ...
+//     -> /clans/<tag>/members                   EVERY member with town hall + ranked tier, 50 players per call: the source of town halls and of new players
+//          -> /players/<tag>                    only for ranked members whose group for this week is not known yet: currentLeagueGroupTag / currentLeagueSeasonId
+//               -> /leaguegroup/<group>/<season>?playerTag=<tag>   the group's members + THIS player's attack/defense log (read right away, same job)
+//                    ├─ queue the other members of the same group (no profile needed: the group is already known)
+//                    └─ note every member's clan -> clan scan (town halls of all its members in one call)
 //
-// Work is picked so every town hall level gets served evenly (the town hall with the fewest jobs served so far in this run goes next),
+// A town hall is NEVER fetched with a per-player /players call while the player has a clan: the log is read at once, the town hall is filled in
+// (and back-filled into the stored week) by the clan scan. Only clan-less players, or players the clan list does not contain, cost a profile call.
+// Players whose tier in the clan list is 'Unranked' are not stored and never profiled (they cannot be in a ranked group).
+//
+// Work is split in two kinds that share the calls (FIND_SHARE, default 30 % of the picks go to the finding lanes so they are never starved):
+//   finding: profile (group of a known player) -> clan scans of players with an unknown town hall -> country discovery -> clan sweep -> profile fallback
+//   reading: final (re-read last week) -> logs; refresh (re-read this week) only when nothing else is left
+// Within a lane every town hall level gets served evenly (the town hall with the fewest jobs served so far in this run goes next),
 // so low town halls are not starved by the many high ones. Resumable: stop any time, state is saved on SIGINT/SIGTERM and every 2 minutes.
 import fs from 'node:fs';
 import { env, sleep, nowSec, norm, enc, leagueOf, leagueCode, parseThs, parseTags, readTagFile, paths, writeJson, SEASON_SECONDS, seasonAt } from './lib.mjs';
@@ -24,6 +31,7 @@ const NO_GROUP_AFTER_HOURS = Number(env.NO_GROUP_AFTER_HOURS ?? 6);
 const CRAWL_PREVIOUS = (env.CRAWL_PREVIOUS ?? '0') === '1';
 const FINALIZE = (env.FINALIZE ?? '1') !== '0';
 const DISCOVER_LOCATIONS = (env.DISCOVER_LOCATIONS ?? '1') !== '0';
+const FIND_SHARE = Math.min(0.9, Math.max(0, Number(env.FIND_SHARE ?? 0.3))); // share of the job picks reserved for the finding lanes (clan scans, profiles, discovery)
 const KEEP_WEEKS = Number(env.KEEP_WEEKS ?? 0);
 const SAVE_EVERY_MS = 120000;
 
@@ -34,14 +42,16 @@ const cur = () => S.meta.season;
 const prev = () => cur() - SEASON_SECONDS;
 
 const c = { profile: 0, clan: 0, log: 0, logRefresh: 0, logFinal: 0, fail: 0, gone: 0, skipped: 0, newPlayers: 0, newClans: 0, newGroups: 0,
-  thFetched: 0, logMismatch: 0, noGroup: 0, locClans: 0, leagueNames: {} };
+  thFetched: 0, thFromClans: 0, newFromClans: 0, unrankedSkipped: 0, clanMembers: 0, logMismatch: 0, noGroup: 0, locClans: 0, leagueNames: {} };
 const thRun = {};                                  // town hall -> { profile, log } calls made in this run
 const bump = (th, k) => { const o = (thRun[th || 0] ||= { profile: 0, log: 0 }); o[k]++; };
 let stopping = false, finalQueued = 0, finalDone = 0;
 
 // ---------- queues ----------
 const queued = new Set();
-const Q = { final: new Map(), log: new Map(), profile: new Map(), refresh: new Map(), clan: [], loc: [] }; // Map: town hall -> job[]
+const Q = { final: new Map(), log: new Map(), profile: new Map(), refresh: new Map(), thfix: new Map(), clanHi: [], clan: [], loc: [] }; // Map: town hall -> job[]
+const scannedRun = new Set();                     // clans scanned successfully in this run
+const thWait = new Map();                         // clan tag -> Set of players whose log was read but whose town hall is still unknown (waiting for that clan's scan)
 const served = {};
 const push = (name, th, job) => { const m = Q[name]; const k = th || 0; (m.get(k) || m.set(k, []).get(k)).push(job); };
 function popFair(m) {
@@ -51,8 +61,15 @@ function popFair(m) {
   served[best] = (served[best] || 0) + 1;
   return m.get(best).shift();
 }
+// Reading lanes (final, log) are never empty for long: every group read queues ~99 more logs. If they always went first, the finding lanes (clan scans,
+// profiles, country discovery) would starve and the crawler would fall back to one /players call per new player. So FIND_SHARE of the picks, evenly
+// spaced, try the finding lanes first; whichever kind has nothing to do hands its turn to the other.
+const findNext = () => popFair(Q.profile) || Q.clanHi.shift() || Q.loc.shift() || Q.clan.shift() || popFair(Q.thfix) || null;
+const readNext = () => popFair(Q.final) || popFair(Q.log) || null;
+let picks = 0;
 function next() {
-  return popFair(Q.final) || popFair(Q.log) || popFair(Q.profile) || Q.clan.shift() || Q.loc.shift() || popFair(Q.refresh) || null;
+  const k = ++picks, findTurn = FIND_SHARE > 0 && Math.floor(k * FIND_SHARE) !== Math.floor((k - 1) * FIND_SHARE);
+  return (findTurn ? findNext() || readNext() : readNext() || findNext()) || popFair(Q.refresh) || null;
 }
 
 // ---------- state helpers ----------
@@ -69,7 +86,9 @@ function needsProfile(p) {
   if (!p.pt) return true;
   return p.pt < cur() + NO_GROUP_AFTER_HOURS * 3600; // profiled before groups had formed: ask again
 }
-const needsClan = cl => cl && !cl.gone && (!cl.ts || now() - cl.ts > CLAN_TTL_HOURS * 3600);
+// A clan whose scan keeps failing (5xx) is retried after 6 h, 12 h, 24 h ... up to a week, instead of sitting at the head of the queue every run.
+const clanBackoffOk = cl => !cl.f || now() - (cl.fa || 0) > Math.min(6 * 2 ** (cl.f - 1), 168) * 3600;
+const needsClan = cl => cl && !cl.gone && clanBackoffOk(cl) && (!cl.ts || now() - cl.ts > CLAN_TTL_HOURS * 3600);
 const staleLog = (p, season) => { const t = p?.lt?.[season]; return !t || (season === cur() && now() - t > REFRESH_HOURS * 3600 && t < season + SEASON_SECONDS); };
 
 function noteClan(tag, name, src) {
@@ -80,6 +99,36 @@ function noteClan(tag, name, src) {
   if (needsClan(cl)) enqueueClan(tag);
 }
 function enqueueClan(tag) { const k = `clan|${tag}`; if (queued.has(k)) return; queued.add(k); Q.clan.push({ t: 'clan', tag }); }
+function enqueueClanHi(tag) { const k = `clanhi|${tag}`; if (queued.has(k)) return; queued.add(k); Q.clanHi.push({ t: 'clan', tag, hi: 1 }); }
+function enqueueThFix(tag) { const k = `thfix|${tag}`; if (queued.has(k)) return; queued.add(k); push('thfix', 0, { t: 'thfix', tag }); }
+
+// Town hall of a player whose log was read without one: ask the player's clan (one call fills in the town hall of every member).
+// Falls back to a /players call only for clan-less players, or when the clan list was read and did not contain the player.
+function wantTh(tag) {
+  const p = S.players[tag];
+  if (!p || p.x || p.th) return;
+  const cl = p.c && S.clans[p.c];
+  if (cl && !cl.gone && clanBackoffOk(cl) && !scannedRun.has(p.c)) {
+    (thWait.get(p.c) || thWait.set(p.c, new Set()).get(p.c)).add(tag);
+    enqueueClanHi(p.c);
+  } else enqueueThFix(tag);
+}
+function releaseTh(clanTag) { // the clan scan is over (or failed): whoever is still without a town hall goes to the profile fallback
+  const set = thWait.get(clanTag); thWait.delete(clanTag);
+  if (set) for (const t of set) { const p = S.players[t]; if (p && !p.th && !p.x) enqueueThFix(t); }
+}
+// Set the town hall and back-fill it into the weeks that were stored while it was still unknown (player record + group file record).
+function setTh(tag, th) {
+  const p = S.players[tag];
+  if (!p || !th) return;
+  p.th = th;
+  for (const [s, w] of Object.entries(p.w || {})) {
+    if (w.th) continue;                                   // weeks keep the town hall they were played with
+    w.th = th;
+    const gf = S.groupFileIfExists(s, w.g), r = gf?.p?.[tag];
+    if (r && !r.th) { r.th = th; S.dirty.add(`${s}|${w.g}`); }
+  }
+}
 function enqueueProfile(tag) {
   const p = S.players[tag]; const k = `profile|${tag}`;
   if (queued.has(k) || !needsProfile(p)) return;
@@ -97,7 +146,7 @@ async function doProfile(tag) {
   const res = await api(`/players/${enc(tag)}`);
   if (res === undefined) { c.fail++; return false; }
   if (res === null) { p.x = 1; c.gone++; return true; }
-  p.pt = now(); p.n = res.name; p.th = res.townHallLevel || p.th; bump(p.th, 'profile');
+  p.pt = now(); p.n = res.name; setTh(tag, res.townHallLevel); bump(p.th, 'profile');
   const lg = leagueOf(res), tier = leagueCode(lg);
   p.l = tier; p.ln = lg?.name || null;
   c.leagueNames[lg?.name || 'none'] = (c.leagueNames[lg?.name || 'none'] || 0) + 1;
@@ -107,7 +156,10 @@ async function doProfile(tag) {
   if (!thOk(p.th)) return true;
   if (cs && cgT) {
     const g = norm(cgT); p.cg = [g, cs];
-    registerGroup(cs, g, tier); enqueueLog('log', cs, g, tag, tier);
+    registerGroup(cs, g, tier);
+    // Read the group in the same job instead of queueing the log: the other 99 members then get their group at once and their own profile jobs are skipped,
+    // no matter how long the log lane is. If the read fails, the log is queued for a retry.
+    if (!p.lt?.[cs]) { const ok = await doLogs({ kind: 'log', season: cs, group: g, tag, league: tier }); if (!ok) enqueueLog('log', cs, g, tag, tier); }
   } else if (now() > cur() + NO_GROUP_AFTER_HOURS * 3600) { p.ng = cur(); c.noGroup++; }
   if (CRAWL_PREVIOUS && res.previousLeagueSeasonId && res.previousLeagueGroupTag) {
     const g = norm(res.previousLeagueGroupTag);
@@ -119,21 +171,38 @@ async function doProfile(tag) {
 async function doClan(tag) {
   const cl = S.clans[tag]; c.clan++;
   const res = await api(`/clans/${enc(tag)}/members`);
-  if (res === undefined) { c.fail++; return false; }
-  cl.ts = now();
-  if (res === null) { cl.gone = 1; return true; }
+  if (res === undefined) { cl.f = (cl.f || 0) + 1; cl.fa = now(); c.fail++; releaseTh(tag); return false; }
+  cl.ts = now(); delete cl.f; delete cl.fa; scannedRun.add(tag);
+  if (res === null) { cl.gone = 1; releaseTh(tag); return true; }
   const items = res.items || [];
+  const settled = now() > cur() + NO_GROUP_AFTER_HOURS * 3600; // after the first hours of the week a tier of 'Unranked' really means: no ranked group
+  let ranked = 0;
   for (const m of items) {
     if (!m.tag) continue;
     const t = norm(m.tag), th = m.townHallLevel;
     if (th && !thOk(th)) continue;               // town hall outside TARGET_THS: not stored at all
-    const p = (S.players[t] ||= (c.newPlayers++, {}));
-    p.n = m.name || p.n; p.c = tag; if (th) p.th = th;
-    enqueueProfile(t);
+    c.clanMembers++;
+    // leagueTier is the ranked tier. The legacy `league` field says 'Unranked' for most players and must not be used here.
+    const tier = m.leagueTier, unranked = !!tier && leagueCode(tier) === 'unranked';
+    let p = S.players[t];
+    if (!p) {
+      if (unranked) { c.unrankedSkipped++; continue; } // never ranked: nothing to crawl, and storing every clan member would blow up the state
+      p = S.players[t] = {}; c.newPlayers++; c.newFromClans++;
+    }
+    p.n = m.name || p.n; p.c = tag; if (cl.n) p.cn = cl.n;
+    if (th) { if (!p.th) c.thFromClans++; setTh(t, th); }
+    if (unranked) { c.unrankedSkipped++; if (settled && !(p.cg && p.cg[1] === cur())) p.ng = cur(); continue; }
+    ranked++;
+    if (tier && !p.l) p.l = leagueCode(tier);
+    enqueueProfile(t);                           // only costs a call when this week's group of the player is still unknown
   }
-  cl.m = items.length;
+  cl.m = items.length; cl.r = ranked;
+  releaseTh(tag);
   return true;
 }
+
+// Fallback only: a clan-less player (or one the clan list did not contain) - one profile call for the town hall.
+async function doThFix(tag) { c.thFetched++; return doProfile(tag); }
 
 async function doLocList() {
   const res = await api('/locations?limit=1000');
@@ -185,10 +254,6 @@ async function doLogs(job) {
   me.ok = !!own && own.aw + own.al === me.o[0] && own.dw + own.dl === me.d[0] ? 1 : 0; // complete when it matches the game's own win/loss totals
   if (!me.ok) c.logMismatch++;
   me.ts = now();
-  if (!p.th) { // town hall: free when a clan scan saw them, otherwise one profile call, once per player
-    const pr = await api(`/players/${enc(tag)}`);
-    if (pr?.townHallLevel) { p.th = pr.townHallLevel; c.thFetched++; }
-  }
   if (p.th) me.th = p.th;
   bump(p.th, 'log');
   p.lt[season] = now();
@@ -208,6 +273,7 @@ async function doLogs(job) {
     if (season === cur()) { q.cg = [group, season]; if (g.l) q.l = g.l; }
     if (staleLog(q, season) && !q.lt?.[season]) enqueueLog('log', season, group, m.tag, g.l);
   }
+  if (!p.th) wantTh(tag); // after the loop: this is where the player's clan tag is stored
   if (kind === 'final') { c.logFinal++; finalDone++; } else if (kind === 'refresh') c.logRefresh++; else c.log++;
   return true;
 }
@@ -215,7 +281,14 @@ async function doLogs(job) {
 // Validate at pop time: earlier results often made the job unnecessary (e.g. a profile whose group is now known).
 async function run(job) {
   if (job.t === 'profile') { if (!needsProfile(S.players[job.tag])) { c.skipped++; return true; } return doProfile(job.tag); }
-  if (job.t === 'clan') { if (!needsClan(S.clans[job.tag])) { c.skipped++; return true; } return doClan(job.tag); }
+  if (job.t === 'clan') {
+    const cl = S.clans[job.tag];
+    // a plain sweep job needs a clan that is due; a town hall job (hi) re-reads the clan even when it was scanned within the TTL, but only once per run
+    const due = job.hi ? cl && !cl.gone && clanBackoffOk(cl) : needsClan(cl);
+    if (!due || scannedRun.has(job.tag)) { c.skipped++; releaseTh(job.tag); return true; }
+    return doClan(job.tag);
+  }
+  if (job.t === 'thfix') { const p = S.players[job.tag]; if (!p || p.th || p.x) { c.skipped++; return true; } return doThFix(job.tag); }
   if (job.t === 'locclans') return doLocClans(job.id);
   if (job.t === 'loclist') return doLocList();
   if (job.t === 'log') {
@@ -247,13 +320,20 @@ async function probeSeason() { // one profile call tells us the game's own ranke
 function buildQueues() {
   const season = cur();
   for (const [tag, p] of Object.entries(S.players)) {
-    if (p.x || !thOk(p.th)) continue;
+    if (p.x) continue;
+    if (!p.th && !needsProfile(p)) wantTh(tag);  // left over from an earlier run: the clan scan (or, without a clan, a profile) fills the town hall in; a profile job does it anyway
+    if (!thOk(p.th)) continue;
     if (p.cg && p.cg[1] === season) {
       if (!p.lt?.[season]) enqueueLog('log', season, p.cg[0], tag, p.l);
       else if (staleLog(p, season)) enqueueLog('refresh', season, p.cg[0], tag, p.l);
     } else enqueueProfile(tag);
   }
-  for (const [tag, cl] of Object.entries(S.clans)) if (needsClan(cl)) enqueueClan(tag);
+  // Clan sweep, best clans first: the more of a clan's players are already known to be ranked, the more ranked members it probably still hides.
+  const known = {};
+  for (const p of Object.values(S.players)) if (p.c && !p.x) known[p.c] = (known[p.c] || 0) + 1;
+  const sweep = Object.entries(S.clans).filter(([, cl]) => needsClan(cl))
+    .sort((a, b) => (known[b[0]] || 0) - (known[a[0]] || 0) || (a[1].ts || 0) - (b[1].ts || 0));
+  for (const [tag] of sweep) enqueueClan(tag);
 
   if (DISCOVER_LOCATIONS) {
     if (S.meta.locTodo?.length) for (const id of S.meta.locTodo) Q.loc.push({ t: 'locclans', id });
@@ -268,7 +348,7 @@ function buildQueues() {
     if (!finalQueued) S.meta.finalSeason = prev();
   }
   const n = m => [...m.values()].reduce((a, b) => a + b.length, 0);
-  console.log(`queued: final ${n(Q.final)}, logs ${n(Q.log)}, profiles ${n(Q.profile)}, clans ${Q.clan.length}, locations ${Q.loc.length}, refresh ${n(Q.refresh)}`);
+  console.log(`queued: final ${n(Q.final)}, logs ${n(Q.log)}, profiles ${n(Q.profile)}, clans for town halls ${Q.clanHi.length}, clan sweep ${Q.clan.length}, town hall profile fallback ${n(Q.thfix)}, locations ${Q.loc.length}, refresh ${n(Q.refresh)}; finding share ${FIND_SHARE}`);
 }
 
 // ---------- live progress (read by the GitHub Pages dashboard, docs/index.html) ----------
@@ -298,11 +378,12 @@ function writeProgress(state = 'crawling') {
       budgetMin: MAX_MINUTES, elapsedSec: Math.round((now - started) / 1000), season,
       calls: apiStats.calls, callsPerSec: now > t0 ? +((apiStats.calls - k0) / ((now - t0) / 1000)).toFixed(1) : 0,
       errors: Object.values(apiStats.errors).reduce((n, x) => n + x, 0),
-      counts: { logs: c.log + c.logFinal + c.logRefresh, profiles: c.profile, clans: c.clan, fail: c.fail, newPlayers: c.newPlayers, newGroups: c.newGroups, newClans: c.newClans },
+      counts: { logs: c.log + c.logFinal + c.logRefresh, profiles: c.profile, clans: c.clan, fail: c.fail, newPlayers: c.newPlayers, newGroups: c.newGroups, newClans: c.newClans,
+                thFromClans: c.thFromClans, thFetched: c.thFetched, unrankedSkipped: c.unrankedSkipped },
       totals: { players: Object.keys(S.players).length, clans: Object.keys(S.clans).length, groups: Object.keys(S.groups).length,
                 weekGroups: wk.length, weekPlayersInGroups: wk.reduce((n, g) => n + g.m.length, 0), playersWithLogsThisWeek: withLogs },
       playersByLeague: byLeague, byTh, byThRun: thRun,
-      remaining: { newLogs: qn(Q.log), finalLogs: qn(Q.final), profiles: qn(Q.profile), clans: Q.clan.length + Q.loc.length },
+      remaining: { newLogs: qn(Q.log), finalLogs: qn(Q.final), profiles: qn(Q.profile), clans: Q.clanHi.length + Q.clan.length + Q.loc.length },
     });
   } catch (e) { console.warn('progress file not written:', e.message); }
 }

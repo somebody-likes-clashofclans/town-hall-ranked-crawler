@@ -72,6 +72,7 @@ jobs:
           CRAWL_PREVIOUS: ${{ github.event.inputs.crawl_previous || '0' }}
           MAX_MINUTES: ${{ github.event.inputs.minutes || '30' }}
           MAX_RPS: ${{ vars.MAX_RPS || '20' }}
+          FIND_SHARE: ${{ vars.FIND_SHARE || '0.3' }}   # share of the calls reserved for clan scans / profiles / discovery (see README)
           KEEP_WEEKS: ${{ vars.KEEP_WEEKS || '0' }}
           DATA_DIR: data
           NODE_OPTIONS: --max-old-space-size=4096
@@ -104,11 +105,19 @@ jobs:
           DATA_DIR: data
           NODE_OPTIONS: --max-old-space-size=4096
         run: node src/site-stats.mjs
-      - name: Publish (single-commit branch, history never grows)
+      # Two separate publishes on purpose: the crawl itself (state + weeks) goes first and alone, so a problem with a derived folder (a too large
+      # export file, a broken stats run) can never throw away the work of a 30 minute crawl again.
+      - name: Publish crawl state (single-commit branch, history never grows)
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash scripts/data-publish.sh state weeks export stats
+        run: bash scripts/data-publish.sh state weeks
+      - name: Publish export + dashboard stats
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/data-publish.sh export stats
       - name: Dashboard - resting until the next run
         if: always()
         continue-on-error: true
