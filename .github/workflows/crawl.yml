@@ -75,7 +75,7 @@ jobs:
           FIND_SHARE: ${{ vars.FIND_SHARE || '0.3' }}   # share of the calls reserved for clan scans / profiles / discovery (see README)
           KEEP_WEEKS: ${{ vars.KEEP_WEEKS || '0' }}
           DATA_DIR: data
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=8192   # the saved state alone is ~3 GB in memory; a runner of a public repo has 16 GB
           PROGRESS_FILE: progress.json       # live snapshot, written every 30 s (docs/index.html shows it)
           GITHUB_TOKEN: ${{ github.token }}  # only used to push progress.json to the crawl-progress branch
         run: |
