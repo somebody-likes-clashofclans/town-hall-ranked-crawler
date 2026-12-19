@@ -102,6 +102,8 @@ League codes: `L1`/`L2`/`L3` for Legend I/II/III, otherwise the league name as a
 | `KEEP_WEEKS` | 0 (all) | delete older `weeks/` folders |
 | `MAX_CALLS` | 0 | stop after N calls (test runs) |
 | `PLAYER_SHARDS` | 64 | number of player state files |
+| `QUEUE_PER_TH` / `QUEUE_CLANS` | 4000 / 60000 | most jobs kept queued per town hall and lane / per clan lane (a run only makes ~40k calls; the rest is re-queued from the state in the next run) |
+| `MEM_STOP` | 0.9 | stop crawling and save when the heap is this full (share of the Node heap limit; `0` = off) |
 | `DATA_DIR` | `data` | |
 
 ## Live dashboard (GitHub Pages)
