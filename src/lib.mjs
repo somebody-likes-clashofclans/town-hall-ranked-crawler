@@ -76,7 +76,7 @@ export function readPlayers() {
 }
 export function writePlayers(players) {
   const parts = Array.from({ length: PLAYER_SHARDS }, () => ({}));
-  for (const [tag, p] of Object.entries(players)) parts[shardOf(tag, PLAYER_SHARDS)][tag] = p;
+  for (const tag in players) parts[shardOf(tag, PLAYER_SHARDS)][tag] = players[tag]; // for...in: Object.entries() builds millions of pairs at save time
   fs.mkdirSync(paths.playersDir, { recursive: true });
   const keep = new Set();
   parts.forEach((part, i) => { const name = String(i).padStart(2, '0') + '.json.gz'; keep.add(name); writeGz(path.join(paths.playersDir, name), part); });
