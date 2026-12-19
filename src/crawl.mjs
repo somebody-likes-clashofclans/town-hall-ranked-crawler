@@ -17,6 +17,7 @@
 // Within a lane every town hall level gets served evenly (the town hall with the fewest jobs served so far in this run goes next),
 // so low town halls are not starved by the many high ones. Resumable: stop any time, state is saved on SIGINT/SIGTERM and every 2 minutes.
 import fs from 'node:fs';
+import v8 from 'node:v8';
 import { env, sleep, nowSec, norm, enc, leagueOf, leagueCode, parseThs, parseTags, readTagFile, paths, writeJson, SEASON_SECONDS, seasonAt } from './lib.mjs';
 import { api, apiStats } from './api.mjs';
 import { Store } from './store.mjs';
@@ -34,6 +35,13 @@ const DISCOVER_LOCATIONS = (env.DISCOVER_LOCATIONS ?? '1') !== '0';
 const FIND_SHARE = Math.min(0.9, Math.max(0, Number(env.FIND_SHARE ?? 0.3))); // share of the job picks reserved for the finding lanes (clan scans, profiles, discovery)
 const KEEP_WEEKS = Number(env.KEEP_WEEKS ?? 0);
 const SAVE_EVERY_MS = 120000;
+// A 30 minute run makes ~40k calls, so it can never work through millions of queued jobs. Holding them all (plus the `queued` key set) is what ran the
+// crawler out of heap once the state reached millions of players. Every lane keeps at most QUEUE_PER_TH jobs per town hall (QUEUE_CLANS for the clan lanes);
+// whatever is not queued is found again by buildQueues() in a later run, because every job is derived from the saved state.
+const QUEUE_PER_TH = Number(env.QUEUE_PER_TH ?? 4000);
+const QUEUE_CLANS = Number(env.QUEUE_CLANS ?? 60000);
+// Stop crawling and save when the heap is this full (share of V8's limit) instead of dying with 'JavaScript heap out of memory' and losing the run. 0 = off.
+const MEM_STOP = Math.min(0.98, Math.max(0, Number(env.MEM_STOP ?? 0.9)));
 
 const S = new Store();
 const now = () => nowSec();
@@ -42,10 +50,10 @@ const cur = () => S.meta.season;
 const prev = () => cur() - SEASON_SECONDS;
 
 const c = { profile: 0, clan: 0, log: 0, logRefresh: 0, logFinal: 0, fail: 0, gone: 0, skipped: 0, newPlayers: 0, newClans: 0, newGroups: 0,
-  thFetched: 0, thFromClans: 0, newFromClans: 0, unrankedSkipped: 0, clanMembers: 0, logMismatch: 0, noGroup: 0, locClans: 0, leagueNames: {} };
+  thFetched: 0, thFromClans: 0, newFromClans: 0, queueDropped: 0, unrankedSkipped: 0, clanMembers: 0, logMismatch: 0, noGroup: 0, locClans: 0, leagueNames: {} };
 const thRun = {};                                  // town hall -> { profile, log } calls made in this run
 const bump = (th, k) => { const o = (thRun[th || 0] ||= { profile: 0, log: 0 }); o[k]++; };
-let stopping = false, finalQueued = 0, finalDone = 0;
+let stopping = false, memStop = false, finalQueued = 0, finalDone = 0;
 
 // ---------- queues ----------
 const queued = new Set();
@@ -53,7 +61,13 @@ const Q = { final: new Map(), log: new Map(), profile: new Map(), refresh: new M
 const scannedRun = new Set();                     // clans scanned successfully in this run
 const thWait = new Map();                         // clan tag -> Set of players whose log was read but whose town hall is still unknown (waiting for that clan's scan)
 const served = {};
-const push = (name, th, job) => { const m = Q[name]; const k = th || 0; (m.get(k) || m.set(k, []).get(k)).push(job); };
+// Adds a job to a per-town-hall lane unless the lane is full. `key` makes a job queue only once per run. Returns false when it was not added.
+function offer(name, th, key, job) {
+  if (queued.has(key)) return false;
+  const m = Q[name], k = th || 0, arr = m.get(k) || m.set(k, []).get(k);
+  if (arr.length >= QUEUE_PER_TH) { c.queueDropped++; return false; }
+  queued.add(key); arr.push(job); return true;
+}
 function popFair(m) {
   let best = null;
   for (const [k, arr] of m) if (arr.length && (best === null || (served[k] || 0) < (served[best] || 0))) best = k;
@@ -98,9 +112,17 @@ function noteClan(tag, name, src) {
   if (name && !cl.n) cl.n = name;
   if (needsClan(cl)) enqueueClan(tag);
 }
-function enqueueClan(tag) { const k = `clan|${tag}`; if (queued.has(k)) return; queued.add(k); Q.clan.push({ t: 'clan', tag }); }
-function enqueueClanHi(tag) { const k = `clanhi|${tag}`; if (queued.has(k)) return; queued.add(k); Q.clanHi.push({ t: 'clan', tag, hi: 1 }); }
-function enqueueThFix(tag) { const k = `thfix|${tag}`; if (queued.has(k)) return; queued.add(k); push('thfix', 0, { t: 'thfix', tag }); }
+function enqueueClan(tag) {
+  const k = `clan|${tag}`; if (queued.has(k)) return;
+  if (Q.clan.length >= QUEUE_CLANS) { c.queueDropped++; return; }
+  queued.add(k); Q.clan.push({ t: 'clan', tag });
+}
+function enqueueClanHi(tag) { // true when the scan is queued (now or earlier), false when the lane is full
+  const k = `clanhi|${tag}`; if (queued.has(k)) return true;
+  if (Q.clanHi.length >= QUEUE_CLANS) { c.queueDropped++; return false; }
+  queued.add(k); Q.clanHi.push({ t: 'clan', tag, hi: 1 }); return true;
+}
+function enqueueThFix(tag) { offer('thfix', 0, `thfix|${tag}`, { t: 'thfix', tag }); }
 
 // Town hall of a player whose log was read without one: ask the player's clan (one call fills in the town hall of every member).
 // Falls back to a /players call only for clan-less players, or when the clan list was read and did not contain the player.
@@ -109,8 +131,7 @@ function wantTh(tag) {
   if (!p || p.x || p.th) return;
   const cl = p.c && S.clans[p.c];
   if (cl && !cl.gone && clanBackoffOk(cl) && !scannedRun.has(p.c)) {
-    (thWait.get(p.c) || thWait.set(p.c, new Set()).get(p.c)).add(tag);
-    enqueueClanHi(p.c);
+    if (enqueueClanHi(p.c)) (thWait.get(p.c) || thWait.set(p.c, new Set()).get(p.c)).add(tag); // lane full: asked again in the next run
   } else enqueueThFix(tag);
 }
 function releaseTh(clanTag) { // the clan scan is over (or failed): whoever is still without a town hall goes to the profile fallback
@@ -130,14 +151,14 @@ function setTh(tag, th) {
   }
 }
 function enqueueProfile(tag) {
-  const p = S.players[tag]; const k = `profile|${tag}`;
-  if (queued.has(k) || !needsProfile(p)) return;
-  queued.add(k); push('profile', p.th, { t: 'profile', tag });
+  const p = S.players[tag];
+  if (!needsProfile(p)) return;
+  offer('profile', p.th, `profile|${tag}`, { t: 'profile', tag });
 }
 function enqueueLog(kind, season, group, tag, league) { // kind: log | refresh | final
-  const p = S.players[tag]; const k = `${kind}|${season}|${tag}`;
-  if (queued.has(k) || !thOk(p?.th)) return;
-  queued.add(k); push(kind, p?.th, { t: 'log', kind, season, group, tag, league });
+  const p = S.players[tag];
+  if (!thOk(p?.th)) return;
+  offer(kind, p?.th, `${kind}|${season}|${tag}`, { t: 'log', kind, season, group, tag, league });
 }
 
 // ---------- tasks ----------
@@ -319,7 +340,8 @@ async function probeSeason() { // one profile call tells us the game's own ranke
 
 function buildQueues() {
   const season = cur();
-  for (const [tag, p] of Object.entries(S.players)) {
+  for (const tag in S.players) {   // for...in: Object.entries() would build millions of [tag, player] pairs
+    const p = S.players[tag];
     if (p.x) continue;
     if (!p.th && !needsProfile(p)) wantTh(tag);  // left over from an earlier run: the clan scan (or, without a clan, a profile) fills the town hall in; a profile job does it anyway
     if (!thOk(p.th)) continue;
@@ -330,10 +352,11 @@ function buildQueues() {
   }
   // Clan sweep, best clans first: the more of a clan's players are already known to be ranked, the more ranked members it probably still hides.
   const known = {};
-  for (const p of Object.values(S.players)) if (p.c && !p.x) known[p.c] = (known[p.c] || 0) + 1;
-  const sweep = Object.entries(S.clans).filter(([, cl]) => needsClan(cl))
-    .sort((a, b) => (known[b[0]] || 0) - (known[a[0]] || 0) || (a[1].ts || 0) - (b[1].ts || 0));
-  for (const [tag] of sweep) enqueueClan(tag);
+  for (const t in S.players) { const p = S.players[t]; if (p.c && !p.x) known[p.c] = (known[p.c] || 0) + 1; }
+  const due = [];
+  for (const tag in S.clans) if (needsClan(S.clans[tag])) due.push(tag);
+  due.sort((a, b) => (known[b] || 0) - (known[a] || 0) || (S.clans[a].ts || 0) - (S.clans[b].ts || 0));
+  for (const tag of due) { if (Q.clan.length >= QUEUE_CLANS) break; enqueueClan(tag); }
 
   if (DISCOVER_LOCATIONS) {
     if (S.meta.locTodo?.length) for (const id of S.meta.locTodo) Q.loc.push({ t: 'locclans', id });
@@ -348,7 +371,7 @@ function buildQueues() {
     if (!finalQueued) S.meta.finalSeason = prev();
   }
   const n = m => [...m.values()].reduce((a, b) => a + b.length, 0);
-  console.log(`queued: final ${n(Q.final)}, logs ${n(Q.log)}, profiles ${n(Q.profile)}, clans for town halls ${Q.clanHi.length}, clan sweep ${Q.clan.length}, town hall profile fallback ${n(Q.thfix)}, locations ${Q.loc.length}, refresh ${n(Q.refresh)}; finding share ${FIND_SHARE}`);
+  console.log(`queued: final ${n(Q.final)}, logs ${n(Q.log)}, profiles ${n(Q.profile)}, clans for town halls ${Q.clanHi.length}, clan sweep ${Q.clan.length}, town hall profile fallback ${n(Q.thfix)}, locations ${Q.loc.length}, refresh ${n(Q.refresh)}; finding share ${FIND_SHARE}; not queued (lane full) ${c.queueDropped}`);
 }
 
 // ---------- live progress (read by the GitHub Pages dashboard, docs/index.html) ----------
@@ -416,6 +439,13 @@ async function main() {
   buildQueues();
 
   const timer = setInterval(() => save('autosave'), SAVE_EVERY_MS);
+  const heapLimit = v8.getHeapStatistics().heap_size_limit; let hot = 0;
+  const memTimer = setInterval(() => { // two checks in a row over the line (10 s), so a burst of not-yet-collected garbage does not end the run
+    if (!MEM_STOP || stopping) return;
+    const used = v8.getHeapStatistics().used_heap_size;
+    hot = used > heapLimit * MEM_STOP ? hot + 1 : 0;
+    if (hot >= 2) { memStop = stopping = true; console.warn(`heap ${Math.round(used / 1048576)} of ${Math.round(heapLimit / 1048576)} MB: stopping now so the state is saved before the process runs out of memory`); }
+  }, 5000);
   writeProgress('crawling');
   const ticker = setInterval(() => writeProgress('crawling'), 30_000);
   let fatal = null, inflight = 0;
@@ -432,14 +462,14 @@ async function main() {
     }
   }
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));
-  clearInterval(timer); clearInterval(ticker);
+  clearInterval(timer); clearInterval(ticker); clearInterval(memTimer);
 
   const finished = !stopping && !fatal && !next();
   if (FINALIZE && finalQueued && finalDone === finalQueued && c.fail === 0) { S.meta.finalSeason = prev(); console.log(`week ${prev()} finalized`); }
   S.meta.lastRun = now();
   if (KEEP_WEEKS) { const dropped = S.pruneWeeks(KEEP_WEEKS); if (dropped.length) console.log(`pruned weeks: ${dropped.join(', ')}`); }
   save('end');
-  const summary = { at: new Date().toISOString(), minutes: +((Date.now() - t0) / 60000).toFixed(1), season: cur(), finished, calls: apiStats.calls, errors: apiStats.errors,
+  const summary = { at: new Date().toISOString(), minutes: +((Date.now() - t0) / 60000).toFixed(1), season: cur(), finished, memStop, calls: apiStats.calls, errors: apiStats.errors,
     counters: c, thisRunByTownHall: thRun, townHalls: thTable() };
   writeJson(paths.lastRun, summary, true);
   writeProgress(fatal ? 'failed' : 'analyzing');
