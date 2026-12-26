@@ -1,0 +1,245 @@
+{
+  "at": "2026-12-19T23:09:15.203Z",
+  "minutes": 31.6,
+  "season": 1797224400,
+  "finished": false,
+  "memStop": false,
+  "calls": 10744,
+  "errors": {
+    "leaguegroup:525": 7,
+    "leaguegroup:520": 3,
+    "leaguegroup:network": 59,
+    "players:525": 3,
+    "players:network": 22
+  },
+  "counters": {
+    "profile": 2677,
+    "clan": 0,
+    "log": 1629,
+    "logRefresh": 0,
+    "logFinal": 6343,
+    "fail": 0,
+    "gone": 0,
+    "skipped": 41,
+    "newPlayers": 103904,
+    "newClans": 9254,
+    "newGroups": 1629,
+    "thFetched": 0,
+    "thFromClans": 0,
+    "newFromClans": 0,
+    "queueDropped": 14370955,
+    "unrankedSkipped": 0,
+    "clanMembers": 0,
+    "logMismatch": 0,
+    "noGroup": 1048,
+    "locClans": 0,
+    "leagueNames": {
+      "Archer League 7": 11,
+      "Witch League 18": 187,
+      "Dragon League 30": 81,
+      "Valkyrie League 13": 10,
+      "Dragon League 29": 82,
+      "Titan League 25": 53,
+      "Legend League II": 18,
+      "Wizard League 12": 22,
+      "Electro League 32": 66,
+      "P.E.K.K.A League 23": 87,
+      "Wizard League 11": 35,
+      "Electro League 31": 91,
+      "Titan League 27": 108,
+      "P.E.K.K.A League 24": 76,
+      "Legend League III": 46,
+      "Valkyrie League 15": 182,
+      "Valkyrie League 14": 271,
+      "Electro League 33": 69,
+      "Golem League 21": 123,
+      "Golem League 20": 160,
+      "Dragon League 28": 88,
+      "Titan League 26": 97,
+      "Witch League 17": 251,
+      "Golem League 19": 134,
+      "Witch League 16": 106,
+      "Barbarian League 5": 10,
+      "P.E.K.K.A League 22": 92,
+      "Unranked": 28,
+      "Barbarian League 6": 11,
+      "Archer League 8": 10,
+      "Wizard League 10": 13,
+      "Archer League 9": 11,
+      "Skeleton League 2": 28,
+      "Skeleton League 3": 7,
+      "Skeleton League 1": 12,
+      "Barbarian League 4": 1
+    }
+  },
+  "thisRunByTownHall": {
+    "7": {
+      "profile": 13,
+      "log": 6
+    },
+    "8": {
+      "profile": 27,
+      "log": 26
+    },
+    "9": {
+      "profile": 10,
+      "log": 23
+    },
+    "10": {
+      "profile": 22,
+      "log": 46
+    },
+    "11": {
+      "profile": 22,
+      "log": 27
+    },
+    "12": {
+      "profile": 44,
+      "log": 28
+    },
+    "13": {
+      "profile": 79,
+      "log": 61
+    },
+    "14": {
+      "profile": 1215,
+      "log": 644
+    },
+    "15": {
+      "profile": 364,
+      "log": 1357
+    },
+    "16": {
+      "profile": 168,
+      "log": 1395
+    },
+    "17": {
+      "profile": 184,
+      "log": 1412
+    },
+    "18": {
+      "profile": 216,
+      "log": 1439
+    },
+    "19": {
+      "profile": 313,
+      "log": 1508
+    }
+  },
+  "townHalls": {
+    "1": {
+      "players": 2,
+      "thisWeekGroup": 0,
+      "thisWeekLogged": 0,
+      "weeksLogged": 0
+    },
+    "2": {
+      "players": 3,
+      "thisWeekGroup": 0,
+      "thisWeekLogged": 0,
+      "weeksLogged": 0
+    },
+    "3": {
+      "players": 13,
+      "thisWeekGroup": 0,
+      "thisWeekLogged": 0,
+      "weeksLogged": 0
+    },
+    "4": {
+      "players": 7,
+      "thisWeekGroup": 0,
+      "thisWeekLogged": 0,
+      "weeksLogged": 0
+    },
+    "5": {
+      "players": 4,
+      "thisWeekGroup": 0,
+      "thisWeekLogged": 0,
+      "weeksLogged": 0
+    },
+    "6": {
+      "players": 40,
+      "thisWeekGroup": 0,
+      "thisWeekLogged": 0,
+      "weeksLogged": 0
+    },
+    "7": {
+      "players": 665,
+      "thisWeekGroup": 188,
+      "thisWeekLogged": 166,
+      "weeksLogged": 646
+    },
+    "8": {
+      "players": 1644,
+      "thisWeekGroup": 685,
+      "thisWeekLogged": 607,
+      "weeksLogged": 1908
+    },
+    "9": {
+      "players": 3429,
+      "thisWeekGroup": 1772,
+      "thisWeekLogged": 1440,
+      "weeksLogged": 4120
+    },
+    "10": {
+      "players": 5180,
+      "thisWeekGroup": 2946,
+      "thisWeekLogged": 2313,
+      "weeksLogged": 6498
+    },
+    "11": {
+      "players": 9112,
+      "thisWeekGroup": 5709,
+      "thisWeekLogged": 4016,
+      "weeksLogged": 11379
+    },
+    "12": {
+      "players": 12420,
+      "thisWeekGroup": 7914,
+      "thisWeekLogged": 5471,
+      "weeksLogged": 15546
+    },
+    "13": {
+      "players": 22124,
+      "thisWeekGroup": 14916,
+      "thisWeekLogged": 8321,
+      "weeksLogged": 26886
+    },
+    "14": {
+      "players": 31509,
+      "thisWeekGroup": 17518,
+      "thisWeekLogged": 6533,
+      "weeksLogged": 33887
+    },
+    "15": {
+      "players": 54922,
+      "thisWeekGroup": 23821,
+      "thisWeekLogged": 5301,
+      "weeksLogged": 55037
+    },
+    "16": {
+      "players": 70350,
+      "thisWeekGroup": 27858,
+      "thisWeekLogged": 4563,
+      "weeksLogged": 69608
+    },
+    "17": {
+      "players": 95826,
+      "thisWeekGroup": 38873,
+      "thisWeekLogged": 4629,
+      "weeksLogged": 94607
+    },
+    "18": {
+      "players": 157942,
+      "thisWeekGroup": 68628,
+      "thisWeekLogged": 6061,
+      "weeksLogged": 156231
+    },
+    "19": {
+      "players": 366064,
+      "thisWeekGroup": 181600,
+      "thisWeekLogged": 8477,
+      "weeksLogged": 365926
+    }
+  }
+}

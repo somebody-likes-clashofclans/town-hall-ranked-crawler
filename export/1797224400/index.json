@@ -1,0 +1,131 @@
+{
+ "season": "1797224400",
+ "generatedAt": "2026-12-19T23:14:35.981Z",
+ "columns": [
+  "season",
+  "week_start",
+  "tag",
+  "name",
+  "th",
+  "league",
+  "clan_tag",
+  "clan",
+  "group",
+  "rank",
+  "trophies",
+  "att_wins",
+  "att_losses",
+  "def_wins",
+  "def_losses",
+  "attacks",
+  "a3",
+  "a2",
+  "a1",
+  "a0",
+  "att_destr_sum",
+  "att_trophies",
+  "defenses",
+  "d3",
+  "d2",
+  "d1",
+  "d0",
+  "def_destr_sum",
+  "def_trophies",
+  "log_complete",
+  "final"
+ ],
+ "rows": 57898,
+ "files": [
+  {
+   "th": 7,
+   "file": "players-th7.csv",
+   "part": 1,
+   "rows": 166,
+   "bytes": 23993
+  },
+  {
+   "th": 8,
+   "file": "players-th8.csv",
+   "part": 1,
+   "rows": 607,
+   "bytes": 87727
+  },
+  {
+   "th": 9,
+   "file": "players-th9.csv",
+   "part": 1,
+   "rows": 1440,
+   "bytes": 207685
+  },
+  {
+   "th": 10,
+   "file": "players-th10.csv",
+   "part": 1,
+   "rows": 2313,
+   "bytes": 337844
+  },
+  {
+   "th": 11,
+   "file": "players-th11.csv",
+   "part": 1,
+   "rows": 4016,
+   "bytes": 594286
+  },
+  {
+   "th": 12,
+   "file": "players-th12.csv",
+   "part": 1,
+   "rows": 5471,
+   "bytes": 817974
+  },
+  {
+   "th": 13,
+   "file": "players-th13.csv",
+   "part": 1,
+   "rows": 8321,
+   "bytes": 1261238
+  },
+  {
+   "th": 14,
+   "file": "players-th14.csv",
+   "part": 1,
+   "rows": 6533,
+   "bytes": 989303
+  },
+  {
+   "th": 15,
+   "file": "players-th15.csv",
+   "part": 1,
+   "rows": 5301,
+   "bytes": 802773
+  },
+  {
+   "th": 16,
+   "file": "players-th16.csv",
+   "part": 1,
+   "rows": 4563,
+   "bytes": 689474
+  },
+  {
+   "th": 17,
+   "file": "players-th17.csv",
+   "part": 1,
+   "rows": 4629,
+   "bytes": 702426
+  },
+  {
+   "th": 18,
+   "file": "players-th18.csv",
+   "part": 1,
+   "rows": 6061,
+   "bytes": 923567
+  },
+  {
+   "th": 19,
+   "file": "players-th19.csv",
+   "part": 1,
+   "rows": 8477,
+   "bytes": 1302264
+  }
+ ]
+}

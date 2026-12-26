@@ -1,0 +1,145 @@
+{
+ "season": "1796619600",
+ "generatedAt": "2026-12-14T06:49:00.175Z",
+ "columns": [
+  "season",
+  "week_start",
+  "tag",
+  "name",
+  "th",
+  "league",
+  "clan_tag",
+  "clan",
+  "group",
+  "rank",
+  "trophies",
+  "att_wins",
+  "att_losses",
+  "def_wins",
+  "def_losses",
+  "attacks",
+  "a3",
+  "a2",
+  "a1",
+  "a0",
+  "att_destr_sum",
+  "att_trophies",
+  "defenses",
+  "d3",
+  "d2",
+  "d1",
+  "d0",
+  "def_destr_sum",
+  "def_trophies",
+  "log_complete",
+  "final"
+ ],
+ "rows": 945304,
+ "files": [
+  {
+   "th": 0,
+   "file": "players-th0.csv",
+   "part": 1,
+   "rows": 191793,
+   "bytes": 29096609
+  },
+  {
+   "th": 7,
+   "file": "players-th7.csv",
+   "part": 1,
+   "rows": 690,
+   "bytes": 100645
+  },
+  {
+   "th": 8,
+   "file": "players-th8.csv",
+   "part": 1,
+   "rows": 1042,
+   "bytes": 154376
+  },
+  {
+   "th": 9,
+   "file": "players-th9.csv",
+   "part": 1,
+   "rows": 2360,
+   "bytes": 350410
+  },
+  {
+   "th": 10,
+   "file": "players-th10.csv",
+   "part": 1,
+   "rows": 3804,
+   "bytes": 564304
+  },
+  {
+   "th": 11,
+   "file": "players-th11.csv",
+   "part": 1,
+   "rows": 6835,
+   "bytes": 1008291
+  },
+  {
+   "th": 12,
+   "file": "players-th12.csv",
+   "part": 1,
+   "rows": 9164,
+   "bytes": 1355578
+  },
+  {
+   "th": 13,
+   "file": "players-th13.csv",
+   "part": 1,
+   "rows": 17113,
+   "bytes": 2549219
+  },
+  {
+   "th": 14,
+   "file": "players-th14.csv",
+   "part": 1,
+   "rows": 24928,
+   "bytes": 3709764
+  },
+  {
+   "th": 15,
+   "file": "players-th15.csv",
+   "part": 1,
+   "rows": 45931,
+   "bytes": 6861029
+  },
+  {
+   "th": 16,
+   "file": "players-th16.csv",
+   "part": 1,
+   "rows": 61198,
+   "bytes": 9162022
+  },
+  {
+   "th": 17,
+   "file": "players-th17.csv",
+   "part": 1,
+   "rows": 85774,
+   "bytes": 12895686
+  },
+  {
+   "th": 18,
+   "file": "players-th18.csv",
+   "part": 1,
+   "rows": 145281,
+   "bytes": 21821392
+  },
+  {
+   "th": 19,
+   "file": "players-th19-p1.csv",
+   "part": 1,
+   "rows": 281384,
+   "bytes": 41943019
+  },
+  {
+   "th": 19,
+   "file": "players-th19-p2.csv",
+   "part": 2,
+   "rows": 68007,
+   "bytes": 10139922
+  }
+ ]
+}
